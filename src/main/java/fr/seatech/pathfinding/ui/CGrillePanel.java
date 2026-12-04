@@ -1,18 +1,26 @@
 package fr.seatech.pathfinding.ui;
 
 import fr.seatech.pathfinding.model.CCase;
+import fr.seatech.pathfinding.model.CPersonnage;
 import fr.seatech.pathfinding.model.CPlateau;
 import fr.seatech.pathfinding.model.CTrajectoire;
+import fr.seatech.pathfinding.model.EEtatPersonnage;
 import fr.seatech.pathfinding.model.ETypeCase;
+import fr.seatech.pathfinding.simulation.CDetecteurConflits.CConflit;
 
 import javafx.scene.canvas.Canvas;
 import javafx.scene.canvas.GraphicsContext;
+import javafx.scene.input.MouseButton;
+import javafx.scene.input.MouseEvent;
 import javafx.scene.paint.Color;
+import javafx.scene.text.Font;
+import javafx.scene.text.FontWeight;
+import javafx.scene.text.TextAlignment;
 
 import java.util.ArrayList;
 import java.util.List;
 import java.util.Map;
-import java.util.ArrayList;
+import java.util.function.BiConsumer;
 
 /**
  * Zone de dessin du plateau : cases, obstacles, cases explorées, chemins
@@ -35,13 +43,98 @@ public class CGrillePanel extends Canvas {
     private List<CTrajectoire> cheminsMultiAgents = new ArrayList<>();
     private List<Color> couleursMultiAgents = new ArrayList<>();
     private static final Color[] COULEURS_AGENTS = {Color.DODGERBLUE, Color.ORCHID, Color.DARKORANGE, Color.DARKCYAN};
+    private static final Color COULEUR_CONFLIT = Color.RED;
+
+    private List<CPersonnage> personnages = new ArrayList<>();
+    private List<CConflit> conflits = new ArrayList<>();
+    private BiConsumer<CCase, Boolean> ecouteurCase;
+    private CCase derniereCaseGlissee;
 
     /**
      * @param plateau le plateau à afficher
      */
     public CGrillePanel(CPlateau plateau) {
         setPlateau(plateau);
-        // TODO [Étape 3] écouteurs souris pour éditer le plateau
+        addEventHandler(MouseEvent.MOUSE_PRESSED, this::surClic);
+        addEventHandler(MouseEvent.MOUSE_DRAGGED, this::surGlissement);
+        addEventHandler(MouseEvent.MOUSE_RELEASED, e -> derniereCaseGlissee = null);
+    }
+
+    /**
+     * Définit l'action à exécuter quand l'utilisateur clique sur une case
+     * (édition du plateau). Le booléen vaut {@code true} quand la case est
+     * atteinte en faisant glisser la souris bouton enfoncé.
+     *
+     * @param ecouteurCase l'action à exécuter, ou {@code null} pour aucune
+     */
+    public void setEcouteurCase(BiConsumer<CCase, Boolean> ecouteurCase) {
+        this.ecouteurCase = ecouteurCase;
+    }
+
+    /** Clic sur la grille : transmet la case visée. */
+    private void surClic(MouseEvent e) {
+        if (e.getButton() != MouseButton.PRIMARY) {
+            return;
+        }
+        CCase c = caseSous(e.getX(), e.getY());
+        if (c != null && ecouteurCase != null) {
+            derniereCaseGlissee = c;
+            ecouteurCase.accept(c, false);
+        }
+    }
+
+    /** Glissement bouton enfoncé : transmet chaque nouvelle case survolée. */
+    private void surGlissement(MouseEvent e) {
+        if (!e.isPrimaryButtonDown()) {
+            return;
+        }
+        CCase c = caseSous(e.getX(), e.getY());
+        if (c != null && !c.equals(derniereCaseGlissee) && ecouteurCase != null) {
+            derniereCaseGlissee = c;
+            ecouteurCase.accept(c, true);
+        }
+    }
+
+    /**
+     * @param x abscisse en pixels
+     * @param y ordonnée en pixels
+     * @return la case sous ce point, ou {@code null} en dehors du plateau
+     */
+    private CCase caseSous(double x, double y) {
+        int ligne = (int) (y / TAILLE);
+        int colonne = (int) (x / TAILLE);
+        if (x < 0 || y < 0 || !plateau.estDansPlateau(ligne, colonne)) {
+            return null;
+        }
+        return plateau.getCase(ligne, colonne);
+    }
+
+    /**
+     * Affiche les personnages à leur position courante, avec leur but.
+     *
+     * @param personnages les personnages à afficher (liste vide pour aucun)
+     */
+    public void afficherPersonnages(List<CPersonnage> personnages) {
+        this.personnages = new ArrayList<>(personnages);
+        dessiner();
+    }
+
+    /**
+     * Met en évidence les cases où des conflits viennent d'être détectés.
+     *
+     * @param conflits les conflits à afficher (liste vide pour aucun)
+     */
+    public void afficherConflits(List<CConflit> conflits) {
+        this.conflits = new ArrayList<>(conflits);
+        dessiner();
+    }
+
+    /**
+     * @param index position du personnage dans la liste affichée
+     * @return la couleur utilisée pour ce personnage et sa trajectoire
+     */
+    public static Color couleurPersonnage(int index) {
+        return COULEURS_AGENTS[index % COULEURS_AGENTS.length];
     }
 
     /** @param plateau le nouveau plateau à afficher */
@@ -94,24 +187,26 @@ public class CGrillePanel extends Canvas {
         cheminsMultiAgents = new ArrayList<>(trajectoires.values());
         couleursMultiAgents = new ArrayList<>();
         for (int i = 0; i < cheminsMultiAgents.size(); i++) {
-            couleursMultiAgents.add(COULEURS_AGENTS[i % COULEURS_AGENTS.length]);
+            couleursMultiAgents.add(couleurPersonnage(i));
         }
         dessiner();
     }
 
-    /** Efface les cases explorées et le chemin. */
+    /** Efface les cases explorées, les chemins et les conflits affichés. */
     public void effacerRecherche() {
         casesExplorees = new ArrayList<>();
         nbExploreesAffichees = 0;
         chemin = new ArrayList<>();
         cheminsMultiAgents.clear();
         couleursMultiAgents.clear();
+        conflits = new ArrayList<>();
         dessiner();
     }
 
     /** Redessine la grille, les cases explorées, les chemins et les personnages. */
     public void dessiner() {
         GraphicsContext gc = getGraphicsContext2D();
+        gc.setLineWidth(1);
         for (int l = 0; l < plateau.getNbLignes(); l++) {
             for (int c = 0; c < plateau.getNbColonnes(); c++) {
                 remplir(gc, plateau.getCase(l, c), couleur(plateau.getCase(l, c).getType()));
@@ -147,6 +242,51 @@ public class CGrillePanel extends Canvas {
         if (arrivee != null) {
             remplir(gc, arrivee, COULEUR_ARRIVEE);
         }
+        dessinerPersonnages(gc);
+        dessinerConflits(gc);
+    }
+
+    /** Dessine le but (losange) puis la position (disque numéroté) de chaque personnage. */
+    private void dessinerPersonnages(GraphicsContext gc) {
+        for (int i = 0; i < personnages.size(); i++) {
+            CPersonnage p = personnages.get(i);
+            Color couleur = couleurPersonnage(i);
+            if (p.getBut() != null) {
+                dessinerMarqueur(gc, p.getBut(), couleur.deriveColor(0, 1, 1, 0.6), false);
+            }
+        }
+        gc.setFont(Font.font(null, FontWeight.BOLD, 12));
+        gc.setTextAlign(TextAlignment.CENTER);
+        for (int i = 0; i < personnages.size(); i++) {
+            CPersonnage p = personnages.get(i);
+            CCase position = p.getPosition();
+            if (position == null) {
+                continue;
+            }
+            double x = position.getColonne() * TAILLE;
+            double y = position.getLigne() * TAILLE;
+            gc.setFill(couleurPersonnage(i));
+            gc.fillOval(x + 3, y + 3, TAILLE - 6, TAILLE - 6);
+            gc.setStroke(p.getEtat() == EEtatPersonnage.BLOQUE ? COULEUR_CONFLIT : Color.WHITE);
+            gc.setLineWidth(2);
+            gc.strokeOval(x + 3, y + 3, TAILLE - 6, TAILLE - 6);
+            gc.setFill(Color.WHITE);
+            gc.fillText(String.valueOf(p.getId()), x + TAILLE / 2.0, y + TAILLE / 2.0 + 4);
+        }
+        gc.setLineWidth(1);
+    }
+
+    /** Entoure en rouge les cases où un conflit vient d'être détecté. */
+    private void dessinerConflits(GraphicsContext gc) {
+        gc.setStroke(COULEUR_CONFLIT);
+        gc.setLineWidth(3);
+        for (CConflit c : conflits) {
+            if (c.lieu() != null) {
+                gc.strokeRect(c.lieu().getColonne() * TAILLE + 1.5, c.lieu().getLigne() * TAILLE + 1.5,
+                        TAILLE - 3, TAILLE - 3);
+            }
+        }
+        gc.setLineWidth(1);
     }
 
     /** Colore une case et trace son contour. */

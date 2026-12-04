@@ -6,9 +6,11 @@ import fr.seatech.pathfinding.model.CTrajectoire;
 
 import java.util.ArrayList;
 import java.util.Collections;
+import java.util.HashSet;
 import java.util.LinkedList;
 import java.util.List;
 import java.util.Queue;
+import java.util.Set;
 
 /**
  * Parcours en largeur (BFS) : plus court chemin en nombre de cases, sans tenir compte des coûts.
@@ -21,7 +23,7 @@ public class CBFS implements IAlgorithmeRecherche {
 
         Queue<CNoeud> file = new LinkedList<>();
         List<CCase> casesExplorees = new ArrayList<>();
-        List<CCase> casesDecouvertes = new ArrayList<>();
+        Set<CCase> casesDecouvertes = new HashSet<>();
 
         // Chaque voisin est marqué dès son ajout à la file pour ne pas le traiter deux fois.
         file.add(new CNoeud(depart, 0, 0, null));

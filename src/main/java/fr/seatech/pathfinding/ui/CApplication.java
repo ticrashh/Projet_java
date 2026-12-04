@@ -18,7 +18,7 @@ public class CApplication extends Application {
      */
     @Override
     public void start(Stage stage) {
-        Scene scene = new Scene(new CFenetrePrincipale(), 1000, 700);
+        Scene scene = new Scene(new CFenetrePrincipale(), 1250, 820);
         stage.setTitle("Planification de trajectoires");
         stage.setScene(scene);
         stage.show();

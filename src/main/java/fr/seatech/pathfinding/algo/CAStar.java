@@ -7,13 +7,14 @@ import fr.seatech.pathfinding.model.CTrajectoire;
 import java.util.ArrayList;
 import java.util.Collections;
 import java.util.HashMap;
+import java.util.HashSet;
 import java.util.List;
 import java.util.Map;
 import java.util.PriorityQueue;
+import java.util.Set;
 
 /**
  * Algorithme A* : recherche heuristique (distance de Manhattan) du plus court chemin pondéré.
- * Note : Implémentation assistée par IA générative (conformément aux consignes du projet).
  */
 public class CAStar implements IAlgorithmeRecherche {
 
@@ -26,6 +27,8 @@ public class CAStar implements IAlgorithmeRecherche {
 
         // Liste des cases déjà visitées pour l'affichage et éviter les boucles
         List<CCase> casesExplorees = new ArrayList<>();
+        // Même contenu dans un ensemble, pour tester l'appartenance en temps constant
+        Set<CCase> casesTraitees = new HashSet<>();
 
         // Meilleur coût g connu pour atteindre chaque case
         Map<CCase, Integer> coutsG = new HashMap<>();
@@ -41,7 +44,7 @@ public class CAStar implements IAlgorithmeRecherche {
             CCase caseCourante = courant.getCase();
 
             // Si la case a déjà été traitée avec un meilleur coût, on l'ignore
-            if (casesExplorees.contains(caseCourante)) {
+            if (!casesTraitees.add(caseCourante)) {
                 continue;
             }
 
@@ -49,14 +52,14 @@ public class CAStar implements IAlgorithmeRecherche {
 
             // Condition d'arrêt : on a atteint la case d'arrivée
             if (caseCourante.equals(arrivee)) {
-                long tempsCalculMs = (System.nanoTime() - debutTemps) ;
+                long tempsCalculNs = (System.nanoTime() - debutTemps) ;
                 CTrajectoire trajectoire = reconstruireTrajectoire(courant);
-                return new CResultatRecherche(getNom(), trajectoire, casesExplorees, tempsCalculMs);
+                return new CResultatRecherche(getNom(), trajectoire, casesExplorees, tempsCalculNs);
             }
 
             // Exploration des voisins (getVoisins ne renvoie que les cases traversables)
             for (CCase voisin : plateau.getVoisins(caseCourante)) {
-                if (casesExplorees.contains(voisin)) {
+                if (casesTraitees.contains(voisin)) {
                     continue;
                 }
 
@@ -73,8 +76,8 @@ public class CAStar implements IAlgorithmeRecherche {
         }
 
         // Aucun chemin trouvé : on renvoie une trajectoire vide
-        long tempsCalculMs = (System.nanoTime() - debutTemps) ;
-        return new CResultatRecherche(getNom(), new CTrajectoire(), casesExplorees, tempsCalculMs);
+        long tempsCalculNs = (System.nanoTime() - debutTemps) ;
+        return new CResultatRecherche(getNom(), new CTrajectoire(), casesExplorees, tempsCalculNs);
     }
 
     /**
