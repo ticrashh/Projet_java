@@ -7,6 +7,8 @@ import fr.seatech.pathfinding.model.CTrajectoire;
 
 import java.util.List;
 import java.util.Map;
+import java.util.LinkedHashMap;
+import java.util.Objects;
 
 /**
  * Planification des trajectoires de plusieurs personnages.
@@ -36,8 +38,16 @@ public class CPlanificateurMultiAgents {
      */
     public Map<CPersonnage, CTrajectoire> planifierIndependant(List<CPersonnage> personnages,
                                                                IAlgorithmeRecherche algorithme) {
-        // TODO [Étape 4]
-        return null;
+        Objects.requireNonNull(personnages, "personnages");
+        Objects.requireNonNull(algorithme, "algorithme");
+        Map<CPersonnage, CTrajectoire> resultat = new LinkedHashMap<>();
+        for (CPersonnage personnage : personnages) {
+            Objects.requireNonNull(personnage, "personnage");
+            CTrajectoire trajectoire = algorithme.rechercher(plateau, personnage.getDepart(), personnage.getBut()).getChemin();
+            resultat.put(personnage, trajectoire);
+            personnage.setTrajectoire(trajectoire);
+        }
+        return resultat;
     }
 
     /**
@@ -48,7 +58,8 @@ public class CPlanificateurMultiAgents {
      * @return la trajectoire de chaque personnage, ou {@code null} si aucune solution
      */
     public Map<CPersonnage, CTrajectoire> planifierCoordonne(List<CPersonnage> personnages, int horizon) {
-        // TODO [Étape 5] déléguer à COptimiseurORTools
-        return null;
+        Map<CPersonnage, CTrajectoire> resultat = new COptimiseurORTools(plateau, horizon).optimiser(personnages);
+        if (resultat != null) resultat.forEach(CPersonnage::setTrajectoire);
+        return resultat;
     }
 }

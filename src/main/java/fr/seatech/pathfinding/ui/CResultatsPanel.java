@@ -24,6 +24,7 @@ public class CResultatsPanel extends VBox {
     /** Crée le panneau de résultats. */
     public CResultatsPanel() {
         super(8);
+        getStyleClass().add("resultats-panel");
         setPadding(new Insets(12));
         setPrefWidth(230);
 

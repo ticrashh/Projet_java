@@ -11,6 +11,8 @@ import javafx.scene.paint.Color;
 
 import java.util.ArrayList;
 import java.util.List;
+import java.util.Map;
+import java.util.ArrayList;
 
 /**
  * Zone de dessin du plateau : cases, obstacles, cases explorées, chemins
@@ -30,6 +32,9 @@ public class CGrillePanel extends Canvas {
     private List<CCase> casesExplorees = new ArrayList<>();
     private int nbExploreesAffichees;
     private List<CCase> chemin = new ArrayList<>();
+    private List<CTrajectoire> cheminsMultiAgents = new ArrayList<>();
+    private List<Color> couleursMultiAgents = new ArrayList<>();
+    private static final Color[] COULEURS_AGENTS = {Color.DODGERBLUE, Color.ORCHID, Color.DARKORANGE, Color.DARKCYAN};
 
     /**
      * @param plateau le plateau à afficher
@@ -78,7 +83,19 @@ public class CGrillePanel extends Canvas {
      * @param trajectoire le chemin ({@code null} ou vide si aucun)
      */
     public void afficherChemin(CTrajectoire trajectoire) {
+        cheminsMultiAgents.clear();
         this.chemin = trajectoire == null ? new ArrayList<>() : trajectoire.getCases();
+        dessiner();
+    }
+
+    /** Affiche les trajectoires calculées pour plusieurs personnages. */
+    public void afficherCheminsMultiAgents(Map<?, CTrajectoire> trajectoires) {
+        chemin = new ArrayList<>();
+        cheminsMultiAgents = new ArrayList<>(trajectoires.values());
+        couleursMultiAgents = new ArrayList<>();
+        for (int i = 0; i < cheminsMultiAgents.size(); i++) {
+            couleursMultiAgents.add(COULEURS_AGENTS[i % COULEURS_AGENTS.length]);
+        }
         dessiner();
     }
 
@@ -87,6 +104,8 @@ public class CGrillePanel extends Canvas {
         casesExplorees = new ArrayList<>();
         nbExploreesAffichees = 0;
         chemin = new ArrayList<>();
+        cheminsMultiAgents.clear();
+        couleursMultiAgents.clear();
         dessiner();
     }
 
@@ -104,6 +123,24 @@ public class CGrillePanel extends Canvas {
         for (CCase c : chemin) {
             remplir(gc, c, COULEUR_CHEMIN);
         }
+        for (int i = 0; i < cheminsMultiAgents.size(); i++) {
+            int taille = Math.max(8, TAILLE - 6 - i * 7);
+            int marge = (TAILLE - taille) / 2;
+            gc.setStroke(couleursMultiAgents.get(i));
+            gc.setLineWidth(3);
+            for (CCase c : cheminsMultiAgents.get(i).getCases()) {
+                double x = c.getColonne() * TAILLE + marge;
+                double y = c.getLigne() * TAILLE + marge;
+                gc.setFill(couleursMultiAgents.get(i));
+                gc.fillRect(x + 2, y + 2, taille - 4, taille - 4);
+                gc.strokeRect(x, y, taille, taille);
+            }
+            CTrajectoire trajectoire = cheminsMultiAgents.get(i);
+            if (!trajectoire.estVide()) {
+                dessinerMarqueur(gc, trajectoire.getCases().get(0), couleursMultiAgents.get(i), true);
+                dessinerMarqueur(gc, trajectoire.getCases().get(trajectoire.getLongueur() - 1), couleursMultiAgents.get(i), false);
+            }
+        }
         if (depart != null) {
             remplir(gc, depart, COULEUR_DEPART);
         }
@@ -120,6 +157,32 @@ public class CGrillePanel extends Canvas {
         gc.fillRect(x, y, TAILLE, TAILLE);
         gc.setStroke(Color.LIGHTGRAY);
         gc.strokeRect(x, y, TAILLE, TAILLE);
+    }
+
+    /** Dessine un marqueur circulaire de départ ou d'arrivée d'un agent. */
+    private void dessinerMarqueur(GraphicsContext gc, CCase c, Color couleur, boolean depart) {
+        double x = c.getColonne() * TAILLE;
+        double y = c.getLigne() * TAILLE;
+        gc.setFill(couleur);
+        if (depart) {
+            gc.fillRect(x + 8, y + 8, TAILLE - 16, TAILLE - 16);
+        } else {
+            double centreX = x + TAILLE / 2.0;
+            double centreY = y + TAILLE / 2.0;
+            double rayon = TAILLE / 2.0 - 7;
+            gc.fillPolygon(new double[]{centreX, centreX + rayon, centreX, centreX - rayon},
+                    new double[]{centreY - rayon, centreY, centreY + rayon, centreY}, 4);
+        }
+        gc.setStroke(Color.WHITE);
+        if (depart) {
+            gc.strokeRect(x + 8, y + 8, TAILLE - 16, TAILLE - 16);
+        } else {
+            double centreX = x + TAILLE / 2.0;
+            double centreY = y + TAILLE / 2.0;
+            double rayon = TAILLE / 2.0 - 7;
+            gc.strokePolygon(new double[]{centreX, centreX + rayon, centreX, centreX - rayon},
+                    new double[]{centreY - rayon, centreY, centreY + rayon, centreY}, 4);
+        }
     }
 
     /**

@@ -8,6 +8,8 @@ import fr.seatech.pathfinding.algo.IAlgorithmeRecherche;
 import fr.seatech.pathfinding.model.CCase;
 import fr.seatech.pathfinding.model.CPlateau;
 import fr.seatech.pathfinding.model.ETypeCase;
+import fr.seatech.pathfinding.model.CPersonnage;
+import fr.seatech.pathfinding.multiagent.CPlanificateurMultiAgents;
 
 import javafx.animation.Animation;
 import javafx.animation.KeyFrame;
@@ -22,8 +24,12 @@ import javafx.scene.control.Menu;
 import javafx.scene.control.MenuBar;
 import javafx.scene.control.MenuItem;
 import javafx.scene.control.ToolBar;
+import javafx.scene.control.Spinner;
+import javafx.scene.control.SpinnerValueFactory;
 import javafx.scene.layout.BorderPane;
+import javafx.scene.layout.StackPane;
 import javafx.scene.layout.VBox;
+import javafx.geometry.Insets;
 import javafx.util.Duration;
 
 /**
@@ -46,10 +52,14 @@ public class CFenetrePrincipale extends BorderPane {
     private ComboBox<IAlgorithmeRecherche> choixAlgorithme;
     private Button boutonCalculer;
     private Button boutonEffacer;
+    private Button boutonMultiAgents;
+    private Spinner<Integer> choixHorizon;
     private Timeline animation;
 
     /** Crée le contenu de la fenêtre principale. */
     public CFenetrePrincipale() {
+        getStyleClass().add("app-root");
+        getStylesheets().add(CFenetrePrincipale.class.getResource("/styles/neumorphism.css").toExternalForm());
         plateau = creerPlateauDemo();
         depart = plateau.getCase(0, 0);
         arrivee = plateau.getCase(plateau.getNbLignes() - 1, plateau.getNbColonnes() - 1);
@@ -61,11 +71,17 @@ public class CFenetrePrincipale extends BorderPane {
     /** Crée et place les panneaux. */
     private void initialiserComposants() {
         grillePanel = new CGrillePanel(plateau);
+        grillePanel.getStyleClass().add("board-canvas");
         grillePanel.setDepart(depart);
         grillePanel.setArrivee(arrivee);
         resultatsPanel = new CResultatsPanel();
-        setCenter(grillePanel);
+        StackPane cadreGrille = new StackPane(grillePanel);
+        cadreGrille.getStyleClass().add("board-card");
+        cadreGrille.setPadding(new Insets(16));
+        setCenter(cadreGrille);
+        BorderPane.setMargin(cadreGrille, new Insets(24));
         setRight(resultatsPanel);
+        BorderPane.setMargin(resultatsPanel, new Insets(24, 24, 24, 0));
     }
 
     /** Crée la barre de menus. */
@@ -86,6 +102,7 @@ public class CFenetrePrincipale extends BorderPane {
         // TODO [Étape 4] lancer, pause, reprise, pas-à-pas
 
         menuBar = new MenuBar(menuFichier, menuAlgorithme, menuSimulation);
+        menuBar.getStyleClass().add("app-menu");
     }
 
     /**
@@ -106,7 +123,56 @@ public class CFenetrePrincipale extends BorderPane {
         boutonEffacer = new Button("Effacer");
         boutonEffacer.setOnAction(e -> effacerRecherche());
 
-        return new ToolBar(new Label("Algorithme :"), choixAlgorithme, boutonCalculer, boutonEffacer);
+        choixHorizon = new Spinner<>();
+        choixHorizon.setValueFactory(new SpinnerValueFactory.IntegerSpinnerValueFactory(1, 200, 80));
+        boutonMultiAgents = new Button("Planifier 2 agents");
+        boutonMultiAgents.setOnAction(e -> lancerPlanificationMultiAgents());
+
+        ToolBar barre = new ToolBar(new Label("Algorithme :"), choixAlgorithme, boutonCalculer, boutonEffacer,
+                new Label("Horizon :"), choixHorizon, boutonMultiAgents);
+        barre.getStyleClass().add("app-toolbar");
+        boutonCalculer.getStyleClass().add("button-primary");
+        boutonMultiAgents.getStyleClass().add("button-primary");
+        boutonEffacer.getStyleClass().add("button-secondary");
+        return barre;
+    }
+
+    /** Lance un scénario croisé reproductible pour essayer la planification coordonnée. */
+    private void lancerPlanificationMultiAgents() {
+        arreterAnimation();
+        grillePanel.effacerRecherche();
+        resultatsPanel.afficherMessage("Planification multi-agents en cours...");
+        setCommandesActives(false);
+        boutonMultiAgents.setDisable(true);
+        int dernierColonne = plateau.getNbColonnes() - 1;
+        int derniereLigne = plateau.getNbLignes() - 1;
+        CPersonnage agent1 = new CPersonnage(1, "Bleu", plateau.getCase(0, 0), plateau.getCase(derniereLigne, dernierColonne), 1);
+        CPersonnage agent2 = new CPersonnage(2, "Violet", plateau.getCase(derniereLigne, 0), plateau.getCase(0, dernierColonne), 1);
+        Task<java.util.Map<CPersonnage, fr.seatech.pathfinding.model.CTrajectoire>> tache = new Task<>() {
+            @Override
+            protected java.util.Map<CPersonnage, fr.seatech.pathfinding.model.CTrajectoire> call() {
+                return new CPlanificateurMultiAgents(plateau).planifierCoordonne(
+                        java.util.List.of(agent1, agent2), choixHorizon.getValue());
+            }
+        };
+        tache.setOnSucceeded(e -> {
+            boutonMultiAgents.setDisable(false);
+            setCommandesActives(true);
+            if (tache.getValue() == null) {
+                resultatsPanel.afficherMessage("Aucune solution pour cet horizon.");
+            } else {
+                grillePanel.afficherCheminsMultiAgents(tache.getValue());
+                resultatsPanel.afficherMessage("Deux trajectoires calculées (bleu et violet). Augmentez l'horizon si besoin.");
+            }
+        });
+        tache.setOnFailed(e -> {
+            boutonMultiAgents.setDisable(false);
+            setCommandesActives(true);
+            resultatsPanel.afficherMessage("Erreur OR-Tools : " + tache.getException().getMessage());
+        });
+        Thread thread = new Thread(tache, "planification-multi-agents");
+        thread.setDaemon(true);
+        thread.start();
     }
 
     /**
@@ -182,6 +248,7 @@ public class CFenetrePrincipale extends BorderPane {
     private void setCommandesActives(boolean actives) {
         boutonCalculer.setDisable(!actives);
         choixAlgorithme.setDisable(!actives);
+        choixHorizon.setDisable(!actives);
     }
 
     /**
